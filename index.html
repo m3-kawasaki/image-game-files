@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>画像処理ラボ・クイズ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="logo"></div>
+  <h1>画像処理ラボ・クイズ<small>IMAGE-PROCESSING QUIZ / for Zoom</small></h1>
+  <div class="modes">
+    <button class="mode-btn active" data-mode="mosaic">① モザイク解読</button>
+    <button class="mode-btn" data-mode="filter">② フィルタ当て</button>
+  </div>
+</header>
+
+<main>
+  <div class="stage">
+    <canvas id="cv" width="760" height="570"></canvas>
+    <div class="readout" id="readout"></div>
+    <div class="answer-banner" id="banner">
+      <div class="answer-card">
+        <div class="lab" id="ansLab">ANSWER</div>
+        <div class="val" id="ansVal">—</div>
+        <div class="sub" id="ansSub"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- モザイクモードの操作 -->
+  <div class="controls" id="mosaicControls">
+    <button class="btn primary" id="revealStep">もっと鮮明に ▸</button>
+    <button class="btn ghost" id="resetMosaic">最初から</button>
+    <span class="spacer"></span>
+    <button class="btn amber" id="showAnswerM">答えを見る</button>
+    <span class="hint"><kbd>Space</kbd> 鮮明化 / <kbd>Enter</kbd> 答え</span>
+  </div>
+
+  <!-- フィルタモードの操作 -->
+  <div class="controls" id="filterControls" style="display:none">
+    <div class="filter-picker show" id="filterPicker"></div>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="hideFilterName">出題（名前を隠す）</button>
+    <button class="btn amber" id="showAnswerF">答えを見る</button>
+  </div>
+
+  <!-- 画像トレイ -->
+  <div class="tray">
+    <div class="tray-head">
+      <h2>■ 画像を選ぶ（クリックで出題）</h2>
+      <input class="name-input" id="labelInput" placeholder="答えのラベル（例：灯台）">
+    </div>
+    <div class="thumbs" id="thumbs">
+      <div class="add-thumb" id="addBtn">＋<br>画像を追加</div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  </div>
+</main>
+
+<footer>進行役がこの画面をZoomで共有 → ボタンで進行。参加者は音声/チャットで回答。※画像はご自身の写真や自由利用素材を推奨</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
