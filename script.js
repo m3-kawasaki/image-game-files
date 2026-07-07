@@ -10,6 +10,9 @@ let mosaicStep = 0;       // 0=最大モザイク
 const MOSAIC_BLOCKS = [8, 14, 26, 48, 90, 9999]; // 縦方向の分割数（大きいほど鮮明）
 let currentFilter = 'grayscale';
 let filterHidden = false;
+let currentTransform = 'sketch';
+let labHidden = false;
+let labCompare = false;
 
 // ── オフスクリーン（元画像を W×H にフィット描画したもの）──
 const src = document.createElement('canvas');
@@ -93,11 +96,35 @@ function drawMountain(c){
   x.fillStyle='#2d6a4f'; x.fillRect(0,h*.72,w,h*.28); // 裾野
   x.fillStyle='#40916c'; for(let i=0;i<14;i++){const px=Math.random()*w,py=h*.72+Math.random()*h*.26; x.beginPath(); x.arc(px,py,10,0,7); x.fill();}
 }
+// クロマキー合成のデモ用：グリーンバックのペンギン（背景色を主役から遠い色に）
+function drawPenguinGreen(c){
+  const x=c.getContext('2d'); const w=c.width,h=c.height;
+  x.fillStyle='#00b140'; x.fillRect(0,0,w,h); // クロマグリーン
+  const cx=w*.5, cy=h*.54;
+  // 体（黒）
+  x.fillStyle='#1a1a22'; x.beginPath(); x.ellipse(cx,cy+30,120,150,0,0,7); x.fill();
+  // 頭
+  x.beginPath(); x.ellipse(cx,cy-120,86,80,0,0,7); x.fill();
+  // お腹（白）
+  x.fillStyle='#f5f7fa'; x.beginPath(); x.ellipse(cx,cy+50,78,120,0,0,7); x.fill();
+  x.beginPath(); x.ellipse(cx,cy-108,58,58,0,0,7); x.fill();
+  // 目
+  x.fillStyle='#1a1a22'; x.beginPath(); x.arc(cx-28,cy-120,10,0,7); x.arc(cx+28,cy-120,10,0,7); x.fill();
+  x.fillStyle='#fff'; x.beginPath(); x.arc(cx-31,cy-123,3.5,0,7); x.arc(cx+25,cy-123,3.5,0,7); x.fill();
+  // くちばし（オレンジ）
+  x.fillStyle='#f4a021'; x.beginPath(); x.moveTo(cx-14,cy-98); x.lineTo(cx+14,cy-98); x.lineTo(cx,cy-78); x.fill();
+  // 足
+  x.beginPath(); x.moveTo(cx-46,cy+170); x.lineTo(cx-14,cy+160); x.lineTo(cx-30,cy+192); x.fill();
+  x.beginPath(); x.moveTo(cx+46,cy+170); x.lineTo(cx+14,cy+160); x.lineTo(cx+30,cy+192); x.fill();
+  // 羽
+  x.fillStyle='#12121a'; x.beginPath(); x.ellipse(cx-108,cy+30,26,90,.3,0,7); x.ellipse(cx+108,cy+30,26,90,-.3,0,7); x.fill();
+}
 const SAMPLES = [
   {name:'sample_lighthouse', label:'灯台', draw:drawLighthouse},
   {name:'sample_mountain',   label:'山（富士山型）', draw:drawMountain},
   {name:'sample_cat',        label:'ネコ', draw:drawCat},
   {name:'sample_car',        label:'自動車', draw:drawCar},
+  {name:'sample_penguin',    label:'グリーンバック素材', draw:drawPenguinGreen},
 ];
 
 /* =========================================================
@@ -143,12 +170,18 @@ function renderMosaic(){
    ② フィルタ処理
    ========================================================= */
 const FILTERS = {
-  grayscale:{jp:'グレースケール', en:'Grayscale', fn:fGray},
-  sepia:{jp:'セピア', en:'Sepia', fn:fSepia},
-  invert:{jp:'ネガポジ反転', en:'Invert', fn:fInvert},
-  threshold:{jp:'二値化', en:'Threshold', fn:fThreshold},
-  posterize:{jp:'ポスタリゼーション', en:'Posterize', fn:fPosterize},
-  edge:{jp:'エッジ検出 (Sobel)', en:'Sobel Edge', fn:fEdge},
+  grayscale:{jp:'グレースケール', en:'Grayscale', fn:fGray,
+    desc:'各画素を輝度 Y = 0.299R + 0.587G + 0.114B に置き換えます。緑の係数が最も大きいのは、人間の目が緑に最も敏感だから。単純平均ではなく「加重平均」なのがポイントです。'},
+  sepia:{jp:'セピア', en:'Sepia', fn:fSepia,
+    desc:'RGBを混ぜ合わせるセピア変換行列を各画素に適用する線形変換。R・G・Bを茶褐色寄りに再配分し、古写真のような色調をつくります。'},
+  invert:{jp:'ネガポジ反転', en:'Invert', fn:fInvert,
+    desc:'各チャンネルを 255 − 値 に反転。ネガフィルムと同じ原理で、元の色の補色が現れます。2回かけると元に戻る可逆処理です。'},
+  threshold:{jp:'二値化', en:'Threshold', fn:fThreshold,
+    desc:'輝度がしきい値(128)を超えるかどうかで白(255)/黒(0)に分ける最も基本的な二値化。しきい値の自動決定には大津の手法などが使われます。'},
+  posterize:{jp:'ポスタリゼーション', en:'Posterize', fn:fPosterize,
+    desc:'各チャンネルの階調を数段階に量子化(丸め)して色数を削減。連続階調がフラットな面になり、シルクスクリーン印刷のような表現になります。'},
+  edge:{jp:'エッジ検出 (Sobel)', en:'Sobel Edge', fn:fEdge,
+    desc:'3×3のSobelカーネルで横方向Gxと縦方向Gyの輝度勾配を畳み込み演算で求め、その大きさ √(Gx²+Gy²) を輪郭の強さとして表示します。'},
 };
 function fGray(d){for(let i=0;i<d.length;i+=4){const v=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; d[i]=d[i+1]=d[i+2]=v;}}
 function fSepia(d){for(let i=0;i<d.length;i+=4){const r=d[i],g=d[i+1],b=d[i+2];
@@ -184,6 +217,146 @@ function renderFilter(){
 }
 
 /* =========================================================
+   ③ 変換ラボ（背景入れ替え・スケッチ化・アニメ調）
+   ========================================================= */
+// 元画像（src キャンバス）のピクセルを取得
+function srcData(){ return sctx.getImageData(0,0,W,H); }
+const clampi = (v,lo,hi)=> v<lo?lo : v>hi?hi : v;
+
+// 分離型ボックスブラー（≒ガウスぼかし）。Float32配列 gray を破壊せず結果を返す
+function blurFloat(srcArr,w,h,r){
+  const win=r*2+1, tmp=new Float32Array(srcArr.length), out=new Float32Array(srcArr.length);
+  for(let y=0;y<h;y++){ const row=y*w; let sum=0;
+    for(let k=-r;k<=r;k++) sum+=srcArr[row+clampi(k,0,w-1)];
+    for(let x=0;x<w;x++){ tmp[row+x]=sum/win;
+      sum+=srcArr[row+clampi(x+r+1,0,w-1)]-srcArr[row+clampi(x-r,0,w-1)]; }
+  }
+  for(let x=0;x<w;x++){ let sum=0;
+    for(let k=-r;k<=r;k++) sum+=tmp[clampi(k,0,h-1)*w+x];
+    for(let y=0;y<h;y++){ out[y*w+x]=sum/win;
+      sum+=tmp[clampi(y+r+1,0,h-1)*w+x]-tmp[clampi(y-r,0,h-1)*w+x]; }
+  }
+  return out;
+}
+// RGBAデータをその場でボックスブラー（3チャンネル）
+function blurRGBA(d,w,h,r){
+  const win=r*2+1, tmp=new Float32Array(d.length);
+  for(let y=0;y<h;y++){ const row=y*w*4;
+    for(let c=0;c<3;c++){ let sum=0;
+      for(let k=-r;k<=r;k++) sum+=d[row+clampi(k,0,w-1)*4+c];
+      for(let x=0;x<w;x++){ tmp[row+x*4+c]=sum/win;
+        sum+=d[row+clampi(x+r+1,0,w-1)*4+c]-d[row+clampi(x-r,0,w-1)*4+c]; } }
+  }
+  for(let x=0;x<w;x++){
+    for(let c=0;c<3;c++){ let sum=0;
+      for(let k=-r;k<=r;k++) sum+=tmp[(clampi(k,0,h-1)*w+x)*4+c];
+      for(let y=0;y<h;y++){ d[(y*w+x)*4+c]=sum/win;
+        sum+=tmp[(clampi(y+r+1,0,h-1)*w+x)*4+c]-tmp[(clampi(y-r,0,h-1)*w+x)*4+c]; } }
+  }
+}
+
+// ── 鉛筆スケッチ：グレー×255/(255−ぼかした反転グレー)（覆い焼き合成）
+function tSketch(){
+  const img=srcData(), d=img.data, n=W*H;
+  const gray=new Float32Array(n), inv=new Float32Array(n);
+  for(let i=0,p=0;i<d.length;i+=4,p++){ const g=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; gray[p]=g; inv[p]=255-g; }
+  const blur=blurFloat(inv,W,H,8);
+  const out=new Uint8ClampedArray(d.length);
+  for(let p=0,i=0;p<n;p++,i+=4){
+    const b=blur[p];
+    const v = b>=255 ? 255 : Math.min(255, gray[p]*255/(255-b));
+    out[i]=out[i+1]=out[i+2]=v; out[i+3]=255;
+  }
+  return new ImageData(out,W,H);
+}
+
+// ── アニメ調：色を平滑化→量子化し、Sobel輪郭を黒で重ねる（トゥーンシェーディング）
+function tCartoon(){
+  const img=srcData(), d=img.data;
+  const gray=new Float32Array(W*H);
+  for(let i=0,p=0;i<d.length;i+=4,p++) gray[p]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+  const sm=new Uint8ClampedArray(d); blurRGBA(sm,W,H,3);
+  const levels=6, step=255/(levels-1), out=new Uint8ClampedArray(d.length);
+  for(let i=0;i<d.length;i+=4){
+    out[i]=Math.round(sm[i]/step)*step;
+    out[i+1]=Math.round(sm[i+1]/step)*step;
+    out[i+2]=Math.round(sm[i+2]/step)*step; out[i+3]=255;
+  }
+  const gx=[-1,0,1,-2,0,2,-1,0,1], gy=[-1,-2,-1,0,0,0,1,2,1], T=42;
+  for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+    let sx=0,sy=0,k=0;
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const v=gray[(y+j)*W+(x+i)]; sx+=v*gx[k]; sy+=v*gy[k]; k++;}
+    if(Math.hypot(sx,sy)>T){ const idx=(y*W+x)*4; out[idx]=out[idx+1]=out[idx+2]=22; }
+  }
+  return new ImageData(out,W,H);
+}
+
+// クロマキー合成先の背景（夕景）を一度だけ生成してキャッシュ
+let _chromaBg=null;
+function chromaBg(){
+  if(_chromaBg) return _chromaBg;
+  const c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
+  const g=x.createLinearGradient(0,0,0,H); g.addColorStop(0,'#ff9e6d'); g.addColorStop(.45,'#ffd6a5'); g.addColorStop(.7,'#a8dadc'); g.addColorStop(1,'#457b9d');
+  x.fillStyle=g; x.fillRect(0,0,W,H);
+  x.fillStyle='#fff3b0'; x.beginPath(); x.arc(W*.72,H*.32,46,0,7); x.fill(); // 夕日
+  x.fillStyle='rgba(255,255,255,.5)';
+  for(let i=0;i<3;i++){ x.beginPath(); x.ellipse(W*(.2+i*.28),H*(.2+i*.05),70,16,0,0,7); x.fill(); } // 雲
+  x.fillStyle='#1d3557'; x.beginPath(); x.moveTo(0,H); x.lineTo(0,H*.82);
+  for(let i=0;i<=W;i+=40){ x.lineTo(i,H*.82+Math.sin(i*.02)*8); } x.lineTo(W,H); x.fill(); // 水平線の陸
+  _chromaBg=x.getImageData(0,0,W,H); return _chromaBg;
+}
+// ── 背景入れ替え：四隅の色をキー色として色距離で前景を切り抜き、別背景に合成
+function tChroma(){
+  const img=srcData(), d=img.data;
+  let kr=0,kg=0,kb=0; const cs=[[0,0],[W-1,0],[0,H-1],[W-1,H-1]];
+  cs.forEach(([x,y])=>{ const i=(y*W+x)*4; kr+=d[i]; kg+=d[i+1]; kb+=d[i+2]; });
+  kr/=4; kg/=4; kb/=4;
+  const bg=chromaBg().data, T=95, soft=45, out=new Uint8ClampedArray(d.length);
+  for(let i=0;i<d.length;i+=4){
+    const dist=Math.hypot(d[i]-kr,d[i+1]-kg,d[i+2]-kb);
+    const a = dist<=T ? 0 : dist>=T+soft ? 1 : (dist-T)/soft; // 1=前景, 0=背景
+    out[i]  = d[i]  *a + bg[i]  *(1-a);
+    out[i+1]= d[i+1]*a + bg[i+1]*(1-a);
+    out[i+2]= d[i+2]*a + bg[i+2]*(1-a); out[i+3]=255;
+  }
+  return new ImageData(out,W,H);
+}
+
+const TRANSFORMS = {
+  sketch:{jp:'鉛筆スケッチ', en:'Pencil Sketch', fn:tSketch,
+    desc:'グレースケール化した画像を反転してぼかし、元のグレースケールと「覆い焼き(Color Dodge)」合成します。式は gray × 255 ÷ (255 − ぼかした反転)。輪郭付近だけ濃く残り、手描き鉛筆画のようになります。'},
+  cartoon:{jp:'アニメ調（トゥーン）', en:'Cartoonize', fn:tCartoon,
+    desc:'色をぼかして平滑化し、ポスタリゼーションで階調を6段に量子化。さらにSobelで抽出した輪郭を黒い主線として重ねます。「フラットな塗り＋主線」でセル画のような絵になります。'},
+  chroma:{jp:'背景の入れ替え（クロマキー）', en:'Chroma Key Composite', fn:tChroma,
+    desc:'四隅の色を背景キー色とみなし、各画素との色距離がしきい値以内なら透明化して別の背景に差し替えます。テレビの合成でおなじみのグリーンバック合成そのもの。単色背景の画像で最もきれいに抜けます。'},
+};
+
+// 変換結果をオフスクリーンに描いて返す（比較表示の部分描画に使用）
+function toCanvas(imgData){
+  const c=document.createElement('canvas'); c.width=W; c.height=H;
+  c.getContext('2d').putImageData(imgData,0,0); return c;
+}
+function renderLab(){
+  ctx.clearRect(0,0,W,H);
+  const t=TRANSFORMS[currentTransform];
+  const result=t.fn();
+  if(labCompare){
+    ctx.drawImage(src,0,0);                                   // 左：元画像
+    const rc=toCanvas(result);
+    ctx.drawImage(rc, W/2,0,W/2,H, W/2,0,W/2,H);              // 右：処理後
+    ctx.strokeStyle='#fbbf24'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(W/2,0); ctx.lineTo(W/2,H); ctx.stroke();
+    ctx.font='12px ui-monospace,Consolas,monospace'; ctx.textBaseline='top';
+    ctx.fillStyle='rgba(0,0,0,.6)'; ctx.fillRect(8,8,86,20); ctx.fillRect(W/2+8,8,72,20);
+    ctx.fillStyle='#fff'; ctx.fillText('元画像 BEFORE',12,12); ctx.fillText('AFTER',W/2+12,12);
+  } else {
+    ctx.putImageData(result,0,0);
+  }
+  const shown = labHidden ? '？？？（出題中）' : t.jp;
+  setReadout([['MODE','変換ラボ'],['変換',shown],['METHOD', labHidden?'hidden':t.en]]);
+}
+
+/* =========================================================
    リードアウト表示
    ========================================================= */
 function setReadout(pairs){
@@ -197,7 +370,9 @@ function setReadout(pairs){
 function render(){
   if(currentIdx<0) return;
   hideBanner();
-  if(mode==='mosaic') renderMosaic(); else renderFilter();
+  if(mode==='mosaic') renderMosaic();
+  else if(mode==='filter') renderFilter();
+  else renderLab();
 }
 function pickImage(idx){
   currentIdx=idx;
@@ -205,7 +380,13 @@ function pickImage(idx){
   document.getElementById('labelInput').value = images[idx].label||'';
   if(mode==='mosaic'){ mosaicStep=0; }
   if(mode==='filter'){ filterHidden=true; }
+  if(mode==='lab'){ labHidden=true; labCompare=false; }
   updateThumbSel(); render();
+}
+function setExp(text){
+  const el=document.getElementById('ansExp');
+  if(text){ el.innerHTML = `<span class="tag">仕組み</span>${text}`; el.classList.add('show'); }
+  else{ el.innerHTML=''; el.classList.remove('show'); }
 }
 function showAnswer(){
   const it=images[currentIdx]; if(!it) return;
@@ -216,12 +397,21 @@ function showAnswer(){
     document.getElementById('ansLab').textContent='ANSWER / 正解';
     document.getElementById('ansVal').textContent = it.label || '（ラベル未設定）';
     document.getElementById('ansSub').textContent = 'モザイク解読';
-  }else{
+    setExp('');
+  }else if(mode==='filter'){
     filterHidden=false; renderFilter();
     const f=FILTERS[currentFilter];
     document.getElementById('ansLab').textContent='ANSWER / この処理は…';
     document.getElementById('ansVal').textContent = f.jp;
     document.getElementById('ansSub').textContent = f.en;
+    setExp(f.desc);
+  }else{
+    labHidden=false; renderLab();
+    const t=TRANSFORMS[currentTransform];
+    document.getElementById('ansLab').textContent='ANSWER / この変換は…';
+    document.getElementById('ansVal').textContent = t.jp;
+    document.getElementById('ansSub').textContent = t.en;
+    setExp(t.desc);
   }
   b.classList.add('show');
 }
@@ -264,7 +454,9 @@ document.querySelectorAll('.mode-btn').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.mode-btn').forEach(x=>x.classList.toggle('active',x===b));
   document.getElementById('mosaicControls').style.display = mode==='mosaic'?'flex':'none';
   document.getElementById('filterControls').style.display = mode==='filter'?'flex':'none';
+  document.getElementById('labControls').style.display = mode==='lab'?'flex':'none';
   if(mode==='filter') filterHidden=true;
+  if(mode==='lab'){ labHidden=true; labCompare=false; }
   render();
 });
 
@@ -285,6 +477,19 @@ function buildFilterChips(){
 document.getElementById('hideFilterName').onclick=()=>{ filterHidden=true; hideBanner(); renderFilter(); };
 document.getElementById('showAnswerF').onclick=showAnswer;
 
+// 変換ラボ操作
+function buildTransformChips(){
+  const p=document.getElementById('transformPicker'); p.innerHTML='';
+  Object.entries(TRANSFORMS).forEach(([key,t])=>{
+    const c=document.createElement('button'); c.className='fchip'+(key===currentTransform?' active':''); c.textContent=t.jp;
+    c.onclick=()=>{ currentTransform=key; labHidden=false; document.querySelectorAll('#transformPicker .fchip').forEach(z=>z.classList.remove('active')); c.classList.add('active'); render(); };
+    p.appendChild(c);
+  });
+}
+document.getElementById('compareLab').onclick=()=>{ labCompare=!labCompare; document.getElementById('compareLab').classList.toggle('active-toggle',labCompare); hideBanner(); renderLab(); };
+document.getElementById('hideLabName').onclick=()=>{ labHidden=true; hideBanner(); renderLab(); };
+document.getElementById('showAnswerL').onclick=showAnswer;
+
 // ラベル編集
 document.getElementById('labelInput').oninput=e=>{ if(images[currentIdx]){images[currentIdx].label=e.target.value; const th=document.querySelector(`.thumb[data-idx="${currentIdx}"] .cap`); if(th)th.textContent=e.target.value||images[currentIdx].name;} };
 
@@ -302,7 +507,9 @@ document.getElementById('fileInput').onchange=e=>{
 // キーボード（進行役の手元操作用）
 document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT') return;
-  if(e.code==='Space'){ e.preventDefault(); if(mode==='mosaic')document.getElementById('revealStep').click(); }
+  if(e.code==='Space'){ e.preventDefault();
+    if(mode==='mosaic')document.getElementById('revealStep').click();
+    else if(mode==='lab')document.getElementById('compareLab').click(); }
   if(e.code==='Enter'){ e.preventDefault(); showAnswer(); }
 });
 
@@ -312,6 +519,7 @@ document.addEventListener('keydown',e=>{
 function init(){
   SAMPLES.forEach(s=>images.push({name:s.name, label:s.label, draw:s.draw}));
   buildFilterChips();
+  buildTransformChips();
   renderThumbs();
   pickImage(0);
 }

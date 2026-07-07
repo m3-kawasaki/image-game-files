@@ -13,6 +13,7 @@
   <div class="modes">
     <button class="mode-btn active" data-mode="mosaic">① モザイク解読</button>
     <button class="mode-btn" data-mode="filter">② フィルタ当て</button>
+    <button class="mode-btn" data-mode="lab">③ 変換ラボ</button>
   </div>
 </header>
 
@@ -25,6 +26,7 @@
         <div class="lab" id="ansLab">ANSWER</div>
         <div class="val" id="ansVal">—</div>
         <div class="sub" id="ansSub"></div>
+        <div class="exp" id="ansExp"></div>
       </div>
     </div>
   </div>
@@ -44,6 +46,15 @@
     <span class="spacer"></span>
     <button class="btn ghost" id="hideFilterName">出題（名前を隠す）</button>
     <button class="btn amber" id="showAnswerF">答えを見る</button>
+  </div>
+
+  <!-- 変換ラボモードの操作 -->
+  <div class="controls" id="labControls" style="display:none">
+    <div class="filter-picker show" id="transformPicker"></div>
+    <span class="spacer"></span>
+    <button class="btn ghost" id="compareLab">◧ 元画像と比較</button>
+    <button class="btn ghost" id="hideLabName">出題（名前を隠す）</button>
+    <button class="btn amber" id="showAnswerL">答えを見る</button>
   </div>
 
   <!-- 画像トレイ -->

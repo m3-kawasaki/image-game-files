@@ -60,11 +60,20 @@
   @keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
   .answer-card{
     text-align:center; padding:26px 40px; border:1px solid var(--answer); border-radius:14px;
-    background:var(--panel);
+    background:var(--panel); max-width:min(660px,86vw);
   }
   .answer-card .lab{font-family:var(--mono); font-size:12px; color:var(--answer); letter-spacing:.15em}
   .answer-card .val{font-size:34px; font-weight:800; margin-top:6px}
   .answer-card .sub{font-size:13px; color:var(--muted); margin-top:8px; font-family:var(--mono)}
+  .answer-card .exp{
+    display:none; margin-top:14px; padding-top:13px; border-top:1px solid var(--line);
+    font-size:13.5px; line-height:1.75; color:var(--ink); text-align:left; font-family:var(--sans);
+  }
+  .answer-card .exp.show{display:block}
+  .answer-card .exp .tag{
+    display:inline-block; font-family:var(--mono); font-size:11px; color:var(--signal);
+    border:1px solid var(--line); border-radius:5px; padding:1px 7px; margin-bottom:8px; letter-spacing:.04em;
+  }
 
   /* ── 操作パネル ── */
   .controls{
@@ -81,6 +90,7 @@
   .btn.primary:hover{filter:brightness(1.08)}
   .btn.amber{background:var(--answer); color:#3a2600; border-color:var(--answer)}
   .btn.ghost{background:transparent}
+  .btn.active-toggle{background:var(--signal); color:#052027; border-color:var(--signal)}
   .spacer{flex:1}
   .hint{font-family:var(--mono); font-size:12px; color:var(--muted)}
   kbd{
