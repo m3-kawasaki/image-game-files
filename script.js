@@ -119,11 +119,28 @@ function drawPenguinGreen(c){
   // 羽
   x.fillStyle='#12121a'; x.beginPath(); x.ellipse(cx-108,cy+30,26,90,.3,0,7); x.ellipse(cx+108,cy+30,26,90,-.3,0,7); x.fill();
 }
+// 文字書き換え（インペインティング）のデモ用：白地の看板に大きな文字
+function drawSign(c){
+  const x=c.getContext('2d'); const w=c.width,h=c.height;
+  const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,'#8ecae6'); g.addColorStop(1,'#e0fbfc');
+  x.fillStyle=g; x.fillRect(0,0,w,h); // 空
+  x.fillStyle='#80b918'; x.fillRect(0,h*.8,w,h*.2); // 草地
+  x.fillStyle='#a7c957'; for(let i=0;i<10;i++){const px=Math.random()*w; x.beginPath(); x.arc(px,h*.8+Math.random()*h*.18,8,0,7); x.fill();}
+  x.fillStyle='#6c584c'; x.fillRect(w/2-12,h*.5,24,h*.34); // 支柱
+  // 看板板（白地＋赤枠）
+  x.fillStyle='#f8f9fa'; x.fillRect(w*.18,h*.22,w*.64,h*.4);
+  x.strokeStyle='#d90429'; x.lineWidth=10; x.strokeRect(w*.18,h*.22,w*.64,h*.4);
+  // 文字
+  x.fillStyle='#212529'; x.font='bold 110px Arial, sans-serif';
+  x.textAlign='center'; x.textBaseline='middle';
+  x.fillText('OPEN', w/2, h*.42);
+}
 const SAMPLES = [
   {name:'sample_lighthouse', label:'灯台', draw:drawLighthouse},
   {name:'sample_mountain',   label:'山（富士山型）', draw:drawMountain},
   {name:'sample_cat',        label:'ネコ', draw:drawCat},
   {name:'sample_car',        label:'自動車', draw:drawCar},
+  {name:'sample_sign',       label:'看板（OPEN）', draw:drawSign},
   {name:'sample_penguin',    label:'グリーンバック素材', draw:drawPenguinGreen},
 ];
 
@@ -322,6 +339,33 @@ function tChroma(){
   return new ImageData(out,W,H);
 }
 
+// ── 文字の書き換え：中央領域の「地色」を推定し、地色から遠い画素（＝文字）を
+//    地色で塗り潰して消去（簡易インペインティング）→ 新しい文字を上書き
+function tTextRewrite(){
+  const img=srcData(), d=img.data;
+  const x0=Math.round(W*.24), x1=Math.round(W*.76);
+  const y0=Math.round(H*.26), y1=Math.round(H*.58);
+  // 地色推定：領域の外周1行/1列の画素平均（文字は中央にあり外周はほぼ地色）
+  let br=0,bg=0,bb=0,n=0;
+  for(let x=x0;x<x1;x++){ for(const y of [y0,y1-1]){ const i=(y*W+x)*4; br+=d[i]; bg+=d[i+1]; bb+=d[i+2]; n++; } }
+  for(let y=y0;y<y1;y++){ for(const x of [x0,x1-1]){ const i=(y*W+x)*4; br+=d[i]; bg+=d[i+1]; bb+=d[i+2]; n++; } }
+  br/=n; bg/=n; bb/=n;
+  // 文字画素を地色で埋める（わずかなノイズで塗り跡を自然に）
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    const i=(y*W+x)*4;
+    if(Math.hypot(d[i]-br,d[i+1]-bg,d[i+2]-bb)>60){
+      const nz=(Math.random()-.5)*6;
+      d[i]=clampi(br+nz,0,255); d[i+1]=clampi(bg+nz,0,255); d[i+2]=clampi(bb+nz,0,255);
+    }
+  }
+  // 新しい文字を描画（キャンバス経由でフォント描画）
+  const c=toCanvas(img), x=c.getContext('2d');
+  x.fillStyle='#212529'; x.font='bold 92px Arial, sans-serif';
+  x.textAlign='center'; x.textBaseline='middle';
+  x.fillText('CLOSED', W/2, H*.42);
+  return x.getImageData(0,0,W,H);
+}
+
 const TRANSFORMS = {
   sketch:{jp:'鉛筆スケッチ', en:'Pencil Sketch', fn:tSketch,
     desc:'グレースケール化した画像を反転してぼかし、元のグレースケールと「覆い焼き(Color Dodge)」合成します。式は gray × 255 ÷ (255 − ぼかした反転)。輪郭付近だけ濃く残り、手描き鉛筆画のようになります。'},
@@ -329,6 +373,8 @@ const TRANSFORMS = {
     desc:'色をぼかして平滑化し、ポスタリゼーションで階調を6段に量子化。さらにSobelで抽出した輪郭を黒い主線として重ねます。「フラットな塗り＋主線」でセル画のような絵になります。'},
   chroma:{jp:'背景の入れ替え（クロマキー）', en:'Chroma Key Composite', fn:tChroma,
     desc:'四隅の色を背景キー色とみなし、各画素との色距離がしきい値以内なら透明化して別の背景に差し替えます。テレビの合成でおなじみのグリーンバック合成そのもの。単色背景の画像で最もきれいに抜けます。'},
+  textedit:{jp:'文字の書き換え', en:'Text Rewrite (Inpainting)', fn:tTextRewrite,
+    desc:'まず領域の「地色」を外周画素から推定し、地色との色距離が大きい画素（＝文字）を地色で塗り潰して消します（簡易インペインティング＝画像修復）。その上から新しい文字を描けば書き換え完了。Photoshopの「コンテンツに応じた塗りつぶし」や映像のロゴ消しと同じ発想で、地が均一なほどきれいに消えます。「看板（OPEN）」で試すと OPEN→CLOSED に。複雑な写真では失敗するのも観察ポイントです。'},
 };
 
 // 変換結果をオフスクリーンに描いて返す（比較表示の部分描画に使用）
